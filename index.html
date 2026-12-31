@@ -90,6 +90,10 @@ dialog{width:100%;max-width:560px;max-height:92vh;margin:auto auto 0;border:1px 
 .foot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:10px 0 calc(14px + env(safe-area-inset-bottom));background:#0a1a3e}.foot .sub{grid-column:1/-1}.foot .sub:empty{display:none}.foot button{min-height:48px}
 #remind{display:flex;flex-direction:column;gap:10px;margin:8px 0;padding:14px 16px;border-radius:20px;border:1px solid var(--dev);background:rgba(255,194,75,.12)}#remind[hidden]{display:none}
 #resume{width:100%;margin:6px 0}#resume[hidden]{display:none}
+#sheet,#client{box-sizing:border-box;width:100%;max-width:min(560px,100%);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#sheet *,#client *{box-sizing:border-box;min-width:0;max-width:100%}
+#sheet form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+html:has(dialog[open]){overflow:hidden}
 dialog[open]{animation:up .35s cubic-bezier(.2,.9,.25,1)}@keyframes up{from{transform:translateY(100%)}}
 dialog::backdrop{background:rgba(1,6,20,.6)}
 .grab{width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.3);margin:0 auto 10px}
