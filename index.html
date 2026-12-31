@@ -497,11 +497,34 @@ function outside(dlg,close){
 outside($("viewer"),()=>$("viewer").close());
 outside($("client"),()=>$("client").close());
 $("clientClose").onclick=()=>$("client").close();
-outside($("sheet"),()=>{
+// Glisser vers le bas depuis le haut de la fiche la ferme
+function swipeDown(dlg,close){
+  let x=0,y=null,dy=0;
+  const reset=()=>{y=null;dy=0;dlg.style.transition="transform .2s";dlg.style.transform=""};
+  dlg.addEventListener("touchstart",e=>{
+    const inner=e.target.closest("textarea");
+    y=e.touches.length===1&&dlg.scrollTop<=0&&!(inner&&inner.scrollTop>0)?e.touches[0].clientY:null;
+    x=e.touches[0].clientX;dy=0;
+  },{passive:true});
+  dlg.addEventListener("touchmove",e=>{
+    if(y===null)return;
+    const d=e.touches[0].clientY-y;
+    // le geste doit commencer franchement vers le bas, sinon on laisse défiler
+    if(!dy&&(e.touches.length>1||d<=0||Math.abs(e.touches[0].clientX-x)>d)){y=null;return}
+    e.preventDefault();dy=Math.max(d,.1);
+    dlg.style.transition="none";dlg.style.transform="translateY("+dy+"px)";
+  },{passive:false});
+  dlg.addEventListener("touchend",()=>{const go=y!==null&&dy>140;reset();if(go){dlg.style.transition="";close()}});
+  dlg.addEventListener("touchcancel",reset);
+}
+function dismissSheet(){
   if(busy)return;
   if(snap()!==initial){draft={...values(),id:editing,photos:[...kept],pending:[...pending],removed:[...removed]};$("resume").hidden=false}
   $("sheet").close();
-});
+}
+outside($("sheet"),dismissSheet);
+swipeDown($("sheet"),dismissSheet);
+swipeDown($("client"),()=>$("client").close());
 $("resume").onclick=()=>{
   const d=draft;if(!d)return;
   openForm(d);pending=d.pending;removed=d.removed;photos();initial="";forget();
