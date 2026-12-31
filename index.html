@@ -680,18 +680,29 @@ async function initPush(){
   notifLabel();
 }
 $("notif").onclick=async()=>{
-  if(!canPush){note("Sur iPhone, ouvre l'application depuis l'écran d'accueil pour activer les rappels.");return}
+  const ios=/iPhone|iPad/.test(navigator.userAgent),app=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  if(ios&&!app){note("Tu es dans Safari : ouvre l'application depuis son icône sur l'écran d'accueil.");return}
+  if(!canPush){note("Ce téléphone ne propose pas les notifications (il faut iOS 16.4 ou plus récent).");return}
+  let step="autorisation";
   try{
     if(pushSub){
-      note("Envoi…");const{data,error}=await sb.functions.invoke("rappels",{body:{}});
-      if(error||!data.sent)throw error||new Error();
+      step="envoi de l'essai";note("Envoi…");
+      const{data,error}=await sb.functions.invoke("rappels",{body:{}});
+      if(error||!data.sent)throw error||new Error("aucun envoi");
       note("Envoyée : elle doit arriver dans quelques secondes.");return;
     }
-    if(await Notification.requestPermission()!=="granted"){note("Autorise les notifications de l'application dans les réglages de l'iPhone.");return}
-    const reg=await navigator.serviceWorker.ready;
+    note("Activation…");
+    const p=await Notification.requestPermission();
+    if(p!=="granted"){note(p==="denied"?"Notifications refusées : Réglages de l'iPhone > Notifications > Agenda > Autoriser.":"Autorisation non donnée : touche à nouveau le bouton puis « Autoriser ».");return}
+    step="préparation";
+    await navigator.serviceWorker.register("sw.js");
+    const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,ko)=>setTimeout(()=>ko(new Error("trop long")),10000))]);
+    step="abonnement";
     pushSub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(CONFIG.push)});
-    await saveSub();notifLabel();note("Rappels activés sur ce téléphone.");
-  }catch{note("Impossible pour le moment. Réessaie.")}
+    step="enregistrement";
+    try{await saveSub()}catch(e){await pushSub.unsubscribe();pushSub=null;throw e}
+    notifLabel();note("Rappels activés sur ce téléphone.");
+  }catch(e){note("Échec ("+step+") : "+(e.name||"")+" "+(e.message||""))}
 };
 // En se déconnectant, ce téléphone ne reçoit plus les rappels du compte
 $("logout").onclick=async()=>{
