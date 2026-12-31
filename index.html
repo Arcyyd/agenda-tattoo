@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#020c24">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<link rel="apple-touch-icon" href="goutte-180.png">
+<link rel="apple-touch-icon" href="agenda-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Mon agenda</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
@@ -135,6 +135,7 @@ option{background:#0a1a3e}
   <div id="view"></div>
   <div id="trash"></div>
   <div id="backup" class="row"><button type="button" id="export" hidden>💾 Sauvegarder mes clients</button><span class="sub" id="exportMsg" role="status"></span></div>
+  <div class="row" id="notifBox"><button type="button" id="notif">🔔 Activer les rappels</button><span class="sub" id="notifMsg" role="status"></span></div>
   <button type="button" id="logout">Se déconnecter</button>
 </main>
 <button class="main fab" id="add" hidden aria-label="Nouveau rendez-vous">+</button>
@@ -152,6 +153,7 @@ option{background:#0a1a3e}
     <label>Heure<input id="heure" type="time"></label>
     <label class="full">Durée<select id="duree"><option value="30">30 min</option><option value="60" selected>1 h</option><option value="120">2 h</option><option value="180">3 h</option><option value="240">4 h</option><option value="360">6 h</option></select></label>
     <label class="full">Lieu<input id="lieu"></label>
+    <label class="full">Rappel<select id="rappel"><option value="veille1h" selected>La veille à 18 h et 1 h avant</option><option value="veille">La veille à 18 h</option><option value="2h">2 h avant</option><option value="1h">1 h avant</option><option value="">Aucun</option></select></label>
     <label>Tarif (€)<input id="tarif" inputmode="decimal"></label>
     <label>Acompte (€)<input id="arrhes" inputmode="decimal"></label>
     <div class="full sub" id="reste"></div>
@@ -185,7 +187,7 @@ option{background:#0a1a3e}
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const FIELDS=["type","prenom","nom","tel","date","heure","duree","lieu","tarif","arrhes","notes"];
+const FIELDS=["type","prenom","nom","tel","date","heure","duree","lieu","rappel","tarif","arrhes","notes"];
 const LABEL={tatouage:"Tatouage",retouche:"Retouche",devis:"Devis"};
 const TABS=[["agenda","Agenda"],["tatouage","Tatouage"],["retouche","Retouche"],["devis","Devis"],["clients","Clients"]];
 let db=null,assets=null,downloads=null,col=null,items=[],trash=[],showTrash=false,tab="agenda",mode="jour";
@@ -385,7 +387,7 @@ function openForm(r){
   editing=r&&r.id?r.id:null;kept=[...(r&&r.photos||[])];removed=[];pending=[];
   $("form").reset();
   if(!r){$("type").value=tab==="agenda"?"tatouage":tab;if(tab==="agenda")$("date").value=iso(sel)}
-  else for(const f of FIELDS)if(r[f]!=null)$(f).value=r[f];
+  else{for(const f of FIELDS)if(r[f]!=null)$(f).value=r[f];if(r.id&&r.rappel==null)$("rappel").value=""}
   $("formTitle").textContent=editing?"Fiche RDV":"Nouveau RDV";
   $("del").hidden=!editing;$("del").textContent="Mettre à la corbeille";
   const day=t=>new Date(t).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"});
@@ -640,6 +642,7 @@ async function enter(user){
     items=all.filter(r=>!r.deleted);trash=all.filter(r=>r.deleted).sort((a,b)=>b.deleted-a.deleted);render();
   };
   $("save").disabled=false;$("cal").hidden=false;$("export").hidden=false;render();
+  initPush().catch(()=>note("Rappels indisponibles pour le moment."));
   await refresh();
   const p=await sb.from("prefs").select("last_backup").maybeSingle();
   if(!p.error){lastBackup=p.data&&p.data.last_backup?Date.parse(p.data.last_backup):0;remind()}
@@ -662,7 +665,39 @@ $("signup").onclick=async()=>{
   const{data,error}=await sb.auth.signUp({...creds(),options:{emailRedirectTo:location.origin+location.pathname}});
   say(error?explain(error):data.session?"":"Compte créé : ouvre le lien reçu par e-mail, puis reviens te connecter ici.");
 };
-$("logout").onclick=async()=>{await sb.auth.signOut();location.reload()};
+// ---------- Rappels par notification ----------
+let pushSub=null;
+const keyBytes=k=>Uint8Array.from(atob(k.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+const note=t=>$("notifMsg").textContent=t;
+const canPush="serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window;
+async function saveSub(){check(await sb.from("push_subs").upsert({endpoint:pushSub.endpoint,sub:pushSub.toJSON()}))}
+function notifLabel(){$("notif").textContent=pushSub?"🔔 Envoyer une notification d'essai":"🔔 Activer les rappels"}
+async function initPush(){
+  if(!canPush){note("Sur iPhone, ouvre l'application depuis l'écran d'accueil pour activer les rappels.");return}
+  const reg=await navigator.serviceWorker.register("sw.js");
+  pushSub=Notification.permission==="granted"?await reg.pushManager.getSubscription():null;
+  if(pushSub)await saveSub();
+  notifLabel();
+}
+$("notif").onclick=async()=>{
+  if(!canPush){note("Sur iPhone, ouvre l'application depuis l'écran d'accueil pour activer les rappels.");return}
+  try{
+    if(pushSub){
+      note("Envoi…");const{data,error}=await sb.functions.invoke("rappels",{body:{}});
+      if(error||!data.sent)throw error||new Error();
+      note("Envoyée : elle doit arriver dans quelques secondes.");return;
+    }
+    if(await Notification.requestPermission()!=="granted"){note("Autorise les notifications de l'application dans les réglages de l'iPhone.");return}
+    const reg=await navigator.serviceWorker.ready;
+    pushSub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(CONFIG.push)});
+    await saveSub();notifLabel();note("Rappels activés sur ce téléphone.");
+  }catch{note("Impossible pour le moment. Réessaie.")}
+};
+// En se déconnectant, ce téléphone ne reçoit plus les rappels du compte
+$("logout").onclick=async()=>{
+  try{if(pushSub){await sb.from("push_subs").delete().eq("endpoint",pushSub.endpoint);await pushSub.unsubscribe()}}catch{}
+  await sb.auth.signOut();location.reload();
+};
 </script>
 </body>
 </html>

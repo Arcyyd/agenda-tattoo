@@ -9,3 +9,4 @@ Page statique (`index.html`) publiée avec GitHub Pages, données dans Supabase.
 
 Installation sur iPhone : ouvrir le site dans Safari, Partager, « Sur l'écran d'accueil ».
 - `.github/workflows/keepalive.yml` : sollicite la base 3 fois par jour pour éviter la mise en pause.
+- `sw.js`, `supabase/rappels.sql`, `supabase/functions/rappels` : rappels par notification (toutes les 5 minutes, heure de Paris).
