@@ -98,6 +98,8 @@ form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute);min-width:0}
 .full{grid-column:1/-1}
 input,select,textarea{width:100%;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:12px;padding:9px 10px;font-size:16px;color:var(--ink)}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;min-height:42px;text-align:center}
+input::-webkit-date-and-time-value{text-align:center;margin:0}
 option{background:#0a1a3e}
 #contact a{color:var(--acc)}
 .photos{display:flex;gap:10px;flex-wrap:wrap}
