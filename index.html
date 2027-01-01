@@ -174,9 +174,10 @@ dialog{background:rgba(10,26,62,.86);box-shadow:inset 0 1px 1px rgba(255,255,255
     <label>Nom<input id="nom" autocomplete="off"></label>
     <label class="full">Téléphone<input id="tel" type="tel" autocomplete="off"></label>
     <div class="full row" id="contact"></div>
-    <label>Date<input id="date" type="date"></label>
-    <label>Heure<input id="heure" type="time"></label>
-    <label class="full">Durée<select id="duree"><option value="30">30 min</option><option value="60" selected>1 h</option><option value="120">2 h</option><option value="180">3 h</option><option value="240">4 h</option><option value="360">6 h</option></select></label>
+    <label class="full">Date<input id="date" type="date"></label>
+    <label>Heure de début<input id="heure" type="time"></label>
+    <label>Heure de fin<input id="fin" type="time"></label>
+    <input id="duree" type="hidden">
     <label class="full">Lieu<input id="lieu"></label>
     <label class="full">Rappel<select id="rappel"><option value="veille1h" selected>La veille à 18 h et 1 h avant</option><option value="veille">La veille à 18 h</option><option value="2h">2 h avant</option><option value="1h">1 h avant</option><option value="">Aucun</option></select></label>
     <label>Tarif (€)<input id="tarif" inputmode="decimal"></label>
@@ -212,7 +213,7 @@ dialog{background:rgba(10,26,62,.86);box-shadow:inset 0 1px 1px rgba(255,255,255
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const FIELDS=["type","prenom","nom","tel","date","heure","duree","lieu","rappel","tarif","arrhes","notes"];
+const FIELDS=["type","prenom","nom","tel","date","heure","fin","duree","lieu","rappel","tarif","arrhes","notes"];
 const LABEL={tatouage:"Tatouage",retouche:"Retouche",devis:"Devis"};
 const TABS=[["agenda","Agenda"],["tatouage","Tatouage"],["retouche","Retouche"],["devis","Devis"],["clients","Clients"]];
 let db=null,assets=null,downloads=null,col=null,items=[],trash=[],showTrash=false,tab="agenda",mode="jour";
@@ -456,9 +457,11 @@ function photos(){
 }
 function openForm(r){
   editing=r&&r.id?r.id:null;kept=[...(r&&r.photos||[])];removed=[];pending=[];
-  $("form").reset();
+  $("form").reset();$("duree").value="60";
   if(!r){$("type").value=tab==="agenda"?"tatouage":tab;if(tab==="agenda")$("date").value=iso(sel)}
   else{for(const f of FIELDS)if(r[f]!=null)$(f).value=r[f];if(r.id&&r.rappel==null)$("rappel").value=""}
+  // les fiches enregistrées avec une durée reçoivent l'heure de fin correspondante
+  $("fin").value=r&&r.heure?(r.fin||hm(Math.min(mins(r.heure)+Number(r.duree||60),1439))):"";
   $("formTitle").textContent=editing?"Fiche RDV":"Nouveau RDV";
   $("del").hidden=!editing;$("del").textContent="Mettre à la corbeille";
   const day=t=>new Date(t).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"});
@@ -472,6 +475,10 @@ async function shrink(file){
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   return new Promise((ok,ko)=>c.toBlob(b=>b?ok(b):ko(new Error("image")),"image/jpeg",.82));
 }
+// Changer le début déplace la fin ; changer la fin change la durée
+const setEnd=()=>{if($("heure").value)$("fin").value=hm(Math.min(mins($("heure").value)+Number($("duree").value||60),1439))};
+const setLength=()=>{const a=$("heure").value,z=$("fin").value;if(a&&z&&mins(z)>mins(a))$("duree").value=mins(z)-mins(a)};
+for(const ev of["input","change"]){$("heure").addEventListener(ev,setEnd);$("fin").addEventListener(ev,setLength)}
 $("files").onchange=async e=>{
   for(const f of[...e.target.files]){
     try{const blob=await shrink(f);pending.push({blob,url:URL.createObjectURL(blob)})}
@@ -484,6 +491,9 @@ $("form").onsubmit=async e=>{
   const data=values();
   if(!data.prenom&&!data.nom){$("msg").textContent="Ajoute au moins un prénom ou un nom.";return}
   if(!data.date&&data.type!=="devis"){$("msg").textContent="Choisis une date (facultative seulement pour un devis).";return}
+  if(data.fin&&!data.heure){$("msg").textContent="Ajoute l'heure de début.";return}
+  if(data.fin&&mins(data.fin)<=mins(data.heure)){$("msg").textContent="L'heure de fin doit être après l'heure de début.";return}
+  if(data.heure&&!data.fin){data.duree="60";data.fin=hm(Math.min(mins(data.heure)+60,1439))}
   busy=true;$("save").disabled=true;$("msg").textContent="Enregistrement…";
   try{
     while(pending.length){const p=pending[0],a=await assets.upload(p.blob);kept.push(a.id);pending.shift()}
